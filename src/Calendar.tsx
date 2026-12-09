@@ -5,8 +5,8 @@ import type { Booking, Status, Vehicle, View } from './model'
 import { useTripPreview } from './TripPreview'
 import type { PreviewTrigger } from './TripPreview'
 
-export function StatusBadge({ status }: { status: Status }) {
-  return <span className={'status ' + status}><i />{statuses[status]}</span>
+export function StatusBadge({ status, label }: { status: Status, label?: string }) {
+  return <span className={'status ' + status}><i />{label ?? statuses[status]}</span>
 }
 
 interface Props {

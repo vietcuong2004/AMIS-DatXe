@@ -190,19 +190,29 @@ export function CreateDialog({ start, end, people, requester, onClose, onSave }:
                 <div className="booking-duration" aria-live="polite">Tổng thời gian: {duration > 0 ? formatDuration(duration) : '—'}</div>
               </div>
             </div>
-            <label className="booking-row"><span className="booking-label">Hình thức điều phối<Required /></span>
+            <label className="booking-row"><span className="booking-label">HCTH điều phối xe<Required /></span>
               <span className="booking-select">
-                <select className="booking-input" name="dispatchMethod" aria-label="Hình thức điều phối" required defaultValue="company">
-                  {Object.entries(dispatchMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select><ChevronDown size={14} aria-hidden="true" />
-              </span></label>
-            <label className="booking-row"><span className="booking-label">Người phê duyệt<Required /></span>
-              <span className="booking-select">
-                <select className="booking-input" name="approverId" aria-label="Người phê duyệt" required defaultValue="">
-                  <option value="" disabled>Chọn người phê duyệt</option>
+                <select className="booking-input" name="coordinatorId" aria-label="HCTH điều phối xe" required defaultValue="">
+                  <option value="" disabled>Chọn HCTH điều phối xe</option>
                   {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select><ChevronDown size={14} aria-hidden="true" />
               </span></label>
+            <label className="booking-row"><span className="booking-label">Hình thức điều phối</span>
+              <span className="booking-select">
+                <select className="booking-input" name="requestedDispatchMethod" aria-label="Hình thức điều phối" defaultValue="company">
+                  {Object.entries(dispatchMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select><ChevronDown size={14} aria-hidden="true" />
+              </span></label>
+            <label className="booking-row"><span className="booking-label">Người phê duyệt</span>
+              <span className="booking-select">
+                <select className="booking-input" name="suggestedApproverId" aria-label="Người phê duyệt" defaultValue="">
+                  <option value="">Chọn người phê duyệt</option>
+                  {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+                </select><ChevronDown size={14} aria-hidden="true" />
+              </span></label>
+            <label className="booking-row booking-row-top"><span className="booking-label">Ghi chú</span>
+              <textarea className="booking-input booking-notes" name="notes" placeholder="Nhập ghi chú" rows={2} maxLength={1000} />
+            </label>
             <div className="booking-row booking-row-top"><span className="booking-label">Ảnh đính kèm<Required /></span>
               <div className="booking-attachments">
                 <input type="file" ref={upload} aria-label="Ảnh đính kèm" accept={allowedImages.join(',')} multiple hidden
@@ -240,7 +250,7 @@ export function CreateDialog({ start, end, people, requester, onClose, onSave }:
         </aside>
       </div>
       <footer className="dialog-actions"><button type="button" className="button" onClick={onClose} disabled={busy}>Đóng</button>
-        <button type="submit" className="button primary" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi phê duyệt'}</button></footer>
+        <button type="submit" className="button primary" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi'}</button></footer>
     </form>
     {picker && <PeoplePicker picker={picker} people={picker.role === 'leader' ? people : people.filter(person => person.id !== leaderId)}
       initial={picker.role === 'leader' ? (leaderId ? [leaderId] : []) : participantIds}

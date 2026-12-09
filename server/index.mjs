@@ -5,6 +5,7 @@ import { resolve, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { vehicles, createExamples } from './seed.mjs'
 import { currentRequester, people } from './directory.mjs'
+import { presentBooking, readBookingWorkflow, scheduledStatuses, workflowFor } from './workflow.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dist = join(root, 'dist')
@@ -17,18 +18,7 @@ const port = Number(process.env.PORT || 3000)
 const development = process.argv.includes('--dev')
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 
-const transitions = {
-  approvalPending: ['pending', 'self', 'approvalRejected', 'cancelled'],
-  approvalRejected: ['approvalPending', 'cancelled'],
-  pending: ['ready', 'self', 'cancelled'],
-  ready: ['active', 'pending', 'cancelled'],
-  active: ['done'],
-  self: ['public', 'rentalPending', 'pending', 'cancelled'],
-  rentalPending: ['rental', 'rentalRejected', 'cancelled'],
-  rentalRejected: ['pending', 'cancelled'],
-}
-const inCalendar = ['ready', 'active', 'done']
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' }
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -45,7 +35,7 @@ try {
 }
 
 async function readBookings() {
-  return JSON.parse(await readFile(dataFile, 'utf8'))
+  return JSON.parse(await readFile(dataFile, 'utf8')).map(readBookingWorkflow)
 }
 
 async function save(value) {
@@ -147,24 +137,21 @@ function personName(id, label) {
   return person.name
 }
 
-function createBooking(body, approval, images) {
+function createBooking(body, images) {
   const start = field(body, 'start', true)
   const end = field(body, 'end', true)
   if (!validTime(start) || !validTime(end) || end <= start) {
     throw new ApiError(400, 'Giờ kết thúc phải sau giờ khởi hành.')
   }
-  const booking = {
-    id: randomUUID(), revision: 0, status: approval ? 'approvalPending' : 'pending', vehicleId: '', driver: '',
-    title: field(body, 'title', true), requester: approval ? currentRequester : field(body, 'requester', true),
-    coordinator: approval ? 'Phòng HCTH · Hà Nội' : field(body, 'coordinator', true),
-    origin: field(body, 'origin', true), destination: field(body, 'destination', true),
-    passengers: field(body, 'passengers', false, 500), notes: field(body, 'notes', false, 1000), start, end,
-    history: [{ status: approval ? 'approvalPending' : 'pending', at: new Date().toISOString() }],
+  const coordinatorId = field(body, 'coordinatorId', true)
+  const coordinator = personName(coordinatorId, 'HCTH điều phối xe')
+  const requestedDispatchMethod = field(body, 'requestedDispatchMethod')
+  if (requestedDispatchMethod && !['company', 'selfManaged'].includes(requestedDispatchMethod)) {
+    throw new ApiError(400, 'Hình thức điều phối không hợp lệ.')
   }
-  if (!approval) return booking
+  const suggestedApproverId = field(body, 'suggestedApproverId')
+  const suggestedApprover = suggestedApproverId ? personName(suggestedApproverId, 'người phê duyệt') : undefined
 
-  const dispatchMethod = field(body, 'dispatchMethod', true)
-  if (!['company', 'selfManaged'].includes(dispatchMethod)) throw new ApiError(400, 'Chọn hình thức điều phối.')
   if (!Array.isArray(body.participantIds) || body.participantIds.length > people.length) {
     throw new ApiError(400, 'Danh sách người tham gia không hợp lệ.')
   }
@@ -173,35 +160,107 @@ function createBooking(body, approval, images) {
     .filter(id => id !== body.leaderId)
     .map(id => personName(id, 'người tham gia'))
   return {
-    ...booking, dispatchMethod, leader, participants, purpose: field(body, 'purpose', false, 500),
-    approver: personName(body.approverId, 'người phê duyệt'),
+    id: randomUUID(), revision: 0, workflowVersion: 1, status: 'pending', vehicleId: '', driver: '',
+    title: field(body, 'title', true), requester: currentRequester, coordinator, coordinatorId,
+    origin: field(body, 'origin', true), destination: field(body, 'destination', true),
+    passengers: '', notes: field(body, 'notes', false, 1000), start, end, leader, participants,
+    purpose: field(body, 'purpose', false, 500),
+    requestedDispatchMethod: requestedDispatchMethod || undefined,
+    suggestedApproverId: suggestedApproverId || undefined,
+    suggestedApprover,
     attachments: images.map(image => image.metadata),
+    history: [{ status: 'pending', at: new Date().toISOString(), label: 'Đã gửi HCTH điều phối', notify: ['coordinator'] }],
   }
 }
 
+function numberField(body, key, label, min = 0, max = 1_000_000_000) {
+  const raw = body[key]
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new ApiError(400, 'Kiểm tra thông tin: ' + label)
+  }
+  return value
+}
+
 function changeBooking(bookings, id, body) {
-  const current = bookings.find((item) => item.id === id)
+  const current = bookings.find(item => item.id === id)
   if (!current) throw new ApiError(404, 'Không tìm thấy chuyến.')
   if (body.revision !== current.revision) throw new ApiError(409, 'Chuyến vừa được cập nhật. Hãy mở lại rồi thử lại.')
-  const status = field(body, 'status', true)
-  if (!transitions[current.status]?.includes(status)) throw new ApiError(400, 'Thao tác không phù hợp với trạng thái chuyến.')
-  if (current.status === 'approvalPending' && (status === 'pending' || status === 'self') &&
-      status !== (current.dispatchMethod === 'selfManaged' ? 'self' : 'pending')) {
-    throw new ApiError(400, 'Hình thức điều phối không khớp với yêu cầu.')
+  const step = workflowFor(current).find(item => item.id === body.action)
+  if (!step) throw new ApiError(400, 'Thao tác không phù hợp với trạng thái chuyến.')
+  if (body.role !== step.role) throw new ApiError(403, 'Thao tác không thuộc vai trò đang xử lý.')
+  if (['requester', 'handover'].includes(step.role) && current.requester !== currentRequester) {
+    throw new ApiError(403, 'Chỉ người đặt mới có thể thực hiện thao tác này.')
   }
-  const history = [...(current.history || []), { previous: current.status, status, at: new Date().toISOString() }]
-  const next = { ...current, status, revision: current.revision + 1, history }
-  if (status === 'ready') {
-    const vehicleId = field(body, 'vehicleId', true)
-    if (!vehicles.some((item) => item.id === vehicleId)) throw new ApiError(400, 'Chọn một xe trong đội xe.')
-    if (bookings.some((item) => item.id !== id && item.vehicleId === vehicleId &&
-        inCalendar.includes(item.status) && item.start < current.end && item.end > current.start)) {
-      throw new ApiError(409, 'Xe đã có lịch trong khung giờ này.')
+  const assignee = step.role === 'coordinator' && current.coordinatorId ? current.coordinator :
+    step.role === 'driver' ? current.driver : step.role === 'approver'
+    ? current.status === 'rentalPending' ? current.rentalApprover || current.approver : current.approver
+    : undefined
+  if (assignee && body.actor !== assignee) throw new ApiError(403, 'Thao tác dành cho người được chỉ định.')
+
+
+  const history = [...(current.history || []), {
+    previous: current.status, status: step.next, at: new Date().toISOString(), label: step.label,
+    role: step.role, notify: step.notify, actor: assignee,
+  }]
+  const next = { ...current, status: step.next, revision: current.revision + 1, history, workflowVersion: 1 }
+
+  switch (step.id) {
+    case 'company':
+      next.dispatchMethod = 'company'
+      break
+    case 'selfManaged':
+      next.dispatchMethod = 'selfManaged'
+      break
+    case 'sendApproval':
+      next.approver = personName(body.approverId, 'người phê duyệt')
+      break
+    case 'rejectDispatch':
+      next.rejectionReason = field(body, 'reason', true, 500)
+      history.at(-1).reason = next.rejectionReason
+      break
+    case 'assign': {
+      const vehicleId = field(body, 'vehicleId', true)
+      if (!vehicles.some(item => item.id === vehicleId)) throw new ApiError(400, 'Chọn một xe trong đội xe.')
+      if (bookings.some(item => item.id !== id && item.vehicleId === vehicleId && scheduledStatuses.includes(item.status) &&
+          item.start < current.end && item.end > current.start)) {
+        throw new ApiError(409, 'Xe đã có lịch trong khung giờ này.')
+      }
+      next.vehicleId = vehicleId
+      next.driver = personName(body.driverId, 'tài xế')
+      history.at(-1).details = vehicles.find(item => item.id === vehicleId).plate + ' · ' + next.driver
+      break
     }
-    next.vehicleId = vehicleId
-    next.driver = field(body, 'driver', true)
+    case 'sendStartKm':
+      next.startKm = numberField(body, 'startKm', 'km đầu')
+      break
+    case 'finishDrive':
+      next.endKm = numberField(body, 'endKm', 'km cuối', current.startKm ?? 0)
+      next.tripCost = numberField(body, 'tripCost', 'chi phí phát sinh')
+      break
+    case 'returnVehicle':
+      next.returnCondition = field(body, 'returnCondition', true, 500)
+      next.driverRating = numberField(body, 'driverRating', 'đánh giá tài xế', 1, 5)
+      if (!Number.isInteger(next.driverRating)) throw new ApiError(400, 'Chọn mức đánh giá từ 1 đến 5.')
+      break
+    case 'requestRental':
+      next.rentalApprover = personName(body.rentalApproverId, 'người phê duyệt thuê xe')
+      next.rentalReason = field(body, 'rentalReason', true, 500)
+      history.at(-1).reason = next.rentalReason
+      break
+    case 'completeRental':
+      next.rentalVehicle = field(body, 'rentalVehicle', true)
+      next.rentalPlate = field(body, 'rentalPlate', true)
+      next.rentalDriver = field(body, 'rentalDriver')
+      break
+    case 'recall':
+    case 'resubmit':
+      for (const key of ['dispatchMethod', 'approver', 'rejectionReason', 'rentalApprover', 'rentalReason',
+        'rentalVehicle', 'rentalPlate', 'rentalDriver']) delete next[key]
+      break
   }
-  if (status === 'pending' || status === 'self' || status === 'cancelled') {
+
+  if (!scheduledStatuses.includes(next.status)) {
     next.vehicleId = ''
     next.driver = ''
   }
@@ -217,18 +276,17 @@ async function api(request, response, path) {
   const { method } = request
   if (path === '/api/state' && method === 'GET') {
     await writes
-    return json(response, 200, { vehicles, bookings: await readBookings(), people, currentRequester })
+    return json(response, 200, { vehicles, bookings: (await readBookings()).map(presentBooking), people, currentRequester })
   }
   if (path === '/api/bookings' && method === 'POST') {
     const body = await readBody(request, 8_500_000)
-    const approval = body.dispatchMethod !== undefined
-    const images = approval ? readAttachments(body.attachments) : []
-    return json(response, 201, await update(() => createBooking(body, approval, images), images))
+    const images = readAttachments(body.attachments)
+    return json(response, 201, presentBooking(await update(() => createBooking(body, images), images)))
   }
   const id = /^\/api\/bookings\/([\w-]+)$/.exec(path)?.[1]
   if (id && method === 'PATCH') {
     const body = await readBody(request)
-    return json(response, 200, await update(bookings => changeBooking(bookings, id, body)))
+    return json(response, 200, presentBooking(await update(bookings => changeBooking(bookings, id, body))))
   }
   const imagePath = /^\/api\/bookings\/([\w-]+)\/attachments\/([\w-]+)$/.exec(path)
   if (imagePath && method === 'GET') {
@@ -275,4 +333,4 @@ const vite = development ? await (await import('vite')).createServer({
   appType: 'spa',
 }) : null
 
-server.listen(port, host, () => console.log('Lịch đội xe · http://' + host + ':' + port))
+server.listen(port, host, () => console.log('Lịch đội xe · http://' + host + ':' + server.address().port))

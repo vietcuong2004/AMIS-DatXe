@@ -2,8 +2,8 @@ import { CarFront, Clock3, MapPin, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { StatusBadge } from './Calendar'
-import { api, dispatchMethods, message, timestamp } from './model'
-import type { Booking, Status, Vehicle } from './model'
+import { api, dispatchMethods, message, statusLabel, timestamp } from './model'
+import type { ActionForm, Booking, Person, Role, Vehicle, WorkflowAction } from './model'
 
 export function Dialog({ title, subtitle, children, onClose, className, busy = false, initialFocus }: {
   title: string
@@ -32,37 +32,94 @@ export function Dialog({ title, subtitle, children, onClose, className, busy = f
   </dialog>
 }
 
-const availableActions: Partial<Record<Status, [Status, string][]>> = {
-  approvalPending: [['approvalRejected', 'Từ chối phê duyệt'], ['pending', 'Phê duyệt']],
-  approvalRejected: [['cancelled', 'Hủy chuyến'], ['approvalPending', 'Gửi phê duyệt lại']],
-  pending: [['self', 'Bộ phận tự túc'], ['cancelled', 'Hủy chuyến']],
-  ready: [['pending', 'Thu hồi phân xe'], ['active', 'Xác nhận nhận xe']],
-  active: [['done', 'Xác nhận trả xe']],
-  self: [['pending', 'Thu hồi'], ['public', 'Chọn xe công cộng'], ['rentalPending', 'Đề nghị thuê xe']],
-  rentalPending: [['rentalRejected', 'Từ chối thuê'], ['rental', 'Duyệt thuê xe']],
-  rentalRejected: [['cancelled', 'Hủy chuyến'], ['pending', 'Gửi lại']],
+function PersonField({ name, label, people, selectedId }: {
+  name: string, label: string, people: Person[], selectedId?: string
+}) {
+  return <label>{label}<select name={name} aria-label={label} required defaultValue={people.some(person => person.id === selectedId) ? selectedId : ""}>
+    <option value="" disabled>Chọn {label.toLowerCase()}</option>
+    {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+  </select></label>
 }
 
-export function DetailDialog({ item, vehicles, onClose, onSave }: { item: Booking, vehicles: Vehicle[], onClose: () => void, onSave: (item: Booking) => void }) {
+function ActionFields({ form, people, vehicles, item }: {
+  form: ActionForm
+  people: Person[]
+  vehicles: Vehicle[]
+  item: Booking
+}) {
+  switch (form) {
+    case 'companyApprover':
+      return <PersonField name="approverId" label="Người phê duyệt" people={people} selectedId={item.suggestedApproverId} />
+    case 'reason':
+      return <label className="span-two">Lý do từ chối<textarea name="reason" required maxLength={500} /></label>
+    case 'assignment':
+      return <>
+        <label>Phương tiện<select name="vehicleId" required defaultValue="">
+          <option value="" disabled>Chọn xe</option>
+          {vehicles.map(vehicle => <option value={vehicle.id} key={vehicle.id}>{vehicle.name} · {vehicle.plate}</option>)}
+        </select></label>
+        <PersonField name="driverId" label="Tài xế" people={people} />
+      </>
+    case 'startKm':
+      return <label>Km đầu<input name="startKm" type="number" min="0" step="0.1" required /></label>
+    case 'finishDrive':
+      return <>
+        <label>Km cuối<input name="endKm" type="number" min={item.startKm ?? 0} step="0.1" required /></label>
+        <label>Chi phí phát sinh (đồng)<input name="tripCost" type="number" min="0" defaultValue="0" required /></label>
+      </>
+    case 'returnVehicle':
+      return <>
+        <label className="span-two">Tình trạng xe khi trả<textarea name="returnCondition" required maxLength={500} /></label>
+        <label>Đánh giá tài xế<select name="driverRating" required defaultValue="">
+          <option value="" disabled>Chọn số sao</option>
+          {[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value} sao</option>)}
+        </select></label>
+      </>
+    case 'rentalRequest':
+      return <>
+        <PersonField name="rentalApproverId" label="Người phê duyệt thuê xe" people={people} selectedId={item.suggestedApproverId} />
+        <label className="span-two">Giải trình lý do<textarea name="rentalReason" required maxLength={500} /></label>
+      </>
+    case 'rentalDetails':
+      return <>
+        <label>Tên xe dịch vụ<input name="rentalVehicle" required maxLength={160} /></label>
+        <label>Biển số xe dịch vụ<input name="rentalPlate" required maxLength={160} /></label>
+        <label>Tài xế xe dịch vụ<input name="rentalDriver" maxLength={160} /></label>
+      </>
+  }
+}
+
+export function DetailDialog({ item, vehicles, people, role, actor, onClose, onSave }: {
+  item: Booking
+  vehicles: Vehicle[]
+  people: Person[]
+  role?: Role
+  actor?: string
+  onClose: () => void
+  onSave: (item: Booking) => void
+}) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [selectedAction, setSelectedAction] = useState<WorkflowAction | null>(null)
   const vehicle = vehicles.find(vehicle => vehicle.id === item.vehicleId)
-  const actions = availableActions[item.status] || []
-  async function apply(status: Status, fields: Record<string, unknown> = {}) {
+  const approver = item.status === 'rentalPending' ? item.rentalApprover || item.approver : item.approver
+  const assignedActor = role === 'approver' ? approver : role === 'driver' ? item.driver : undefined
+  const actions = (item.actions || []).filter(action => action.role === role && (!assignedActor || assignedActor === actor))
+
+  async function apply(action: WorkflowAction, fields: Record<string, unknown> = {}) {
     setBusy(true)
     setError('')
-    const next = item.status === 'approvalPending' && status === 'pending' && item.dispatchMethod === 'selfManaged' ? 'self' : status
     try {
-      onSave(await api<Booking>('bookings/' + item.id, 'PATCH', { status: next, revision: item.revision, ...fields }))
+      onSave(await api<Booking>('bookings/' + item.id, 'PATCH', { action: action.id, role, actor, revision: item.revision, ...fields }))
     } catch (error) {
       setError(message(error))
     } finally {
       setBusy(false)
     }
   }
-  return <Dialog title={item.title} subtitle="Chi tiết chuyến đi" onClose={onClose}>
+  return <Dialog title={item.title} subtitle="Chi tiết chuyến đi" onClose={onClose} busy={busy}>
     <div className="dialog-body detail">
-      <StatusBadge status={item.status} />
+      <StatusBadge status={item.status} label={statusLabel(item.status, role)} />
       <dl>
         <div><dt><UserRound size={15} /> Người đặt</dt><dd>{item.requester}</dd></div>
         <div><dt><Clock3 size={15} /> Khởi hành</dt><dd>{timestamp(item.start)}</dd></div>
@@ -71,35 +128,46 @@ export function DetailDialog({ item, vehicles, onClose, onSave }: { item: Bookin
         {vehicle && <div><dt><CarFront size={15} /> Xe và tài xế</dt><dd>{vehicle.name} · {vehicle.plate} / {item.driver}</dd></div>}
         {item.passengers && <div><dt>Người đi cùng</dt><dd>{item.passengers}</dd></div>}
         {item.notes && <div><dt>Ghi chú</dt><dd>{item.notes}</dd></div>}
-        <div><dt>Điều phối</dt><dd>{item.coordinator}</dd></div>
+        <div><dt>HCTH điều phối xe</dt><dd>{item.coordinator}</dd></div>
         {item.purpose && <div><dt>Mục đích</dt><dd>{item.purpose}</dd></div>}
+        {item.requestedDispatchMethod && <div><dt>Hình thức đề xuất</dt><dd>{dispatchMethods[item.requestedDispatchMethod]}</dd></div>}
+        {item.suggestedApprover && <div><dt>Người phê duyệt đề xuất</dt><dd>{item.suggestedApprover}</dd></div>}
         {item.dispatchMethod && <div><dt>Hình thức điều phối</dt><dd>{dispatchMethods[item.dispatchMethod]}</dd></div>}
         {item.approver && <div><dt>Người phê duyệt</dt><dd>{item.approver}</dd></div>}
+        {item.rejectionReason && <div><dt>Lý do từ chối điều phối</dt><dd>{item.rejectionReason}</dd></div>}
+        {item.rentalApprover && <div><dt>Người duyệt thuê xe</dt><dd>{item.rentalApprover}</dd></div>}
+        {item.rentalReason && <div><dt>Lý do thuê xe</dt><dd>{item.rentalReason}</dd></div>}
+        {item.rentalVehicle && <div><dt>Xe dịch vụ</dt><dd>{[item.rentalVehicle, item.rentalPlate, item.rentalDriver].filter(Boolean).join(' · ')}</dd></div>}
+        {item.startKm !== undefined && <div><dt>Km đầu</dt><dd>{item.startKm}</dd></div>}
+        {item.endKm !== undefined && <div><dt>Km cuối</dt><dd>{item.endKm}</dd></div>}
+        {item.tripCost !== undefined && <div><dt>Chi phí phát sinh</dt><dd>{item.tripCost.toLocaleString('vi-VN')} ₫</dd></div>}
+        {item.returnCondition && <div><dt>Tình trạng xe khi trả</dt><dd>{item.returnCondition}</dd></div>}
+        {item.driverRating !== undefined && <div><dt>Đánh giá tài xế</dt><dd>{item.driverRating}/5 sao</dd></div>}
         {item.leader && <div><dt>Trưởng đoàn</dt><dd>{item.leader}</dd></div>}
         {!!item.participants?.length && <div><dt>Người tham gia</dt><dd>{item.participants.join(', ')}</dd></div>}
         {!!item.attachments?.length && <div><dt>Ảnh đính kèm</dt><dd className="detail-attachments">{item.attachments.map(image =>
           <a key={image.id} href={'/api/bookings/' + item.id + '/attachments/' + image.id} target="_blank" rel="noreferrer">{image.name}</a>)}</dd></div>}
       </dl>
-      {item.status === 'pending' && <form className="assignment" onSubmit={event => {
+      {selectedAction?.form && <form className="assignment" onSubmit={event => {
         event.preventDefault()
-        void apply('ready', Object.fromEntries(new FormData(event.currentTarget)))
+        void apply(selectedAction, Object.fromEntries(new FormData(event.currentTarget)))
       }}>
-        <h3>Phân xe công ty</h3>
-        <div className="fields">
-          <label>Phương tiện<select name="vehicleId" aria-label="Phương tiện" required defaultValue="">
-            <option value="" disabled>Chọn xe</option>
-            {vehicles.map(vehicle => <option value={vehicle.id} key={vehicle.id}>{vehicle.name} · {vehicle.plate}</option>)}
-          </select></label>
-          <label>Tài xế<input name="driver" required maxLength={160} placeholder="Họ và tên" /></label>
-        </div>
-        <button className="button primary" disabled={busy}>Xác nhận phân xe</button>
+        <h3>{selectedAction.label}</h3>
+        <div className="fields"><ActionFields form={selectedAction.form} item={item} people={people} vehicles={vehicles} /></div>
+        <button className="button" type="button" disabled={busy} onClick={() => { setSelectedAction(null); setError('') }}>Quay lại</button>{' '}
+        <button className={'button ' + (selectedAction.danger ? 'danger' : 'primary')} disabled={busy}>{selectedAction.label}</button>
       </form>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
     <footer className="dialog-actions">
-      <button className="button" onClick={onClose}>Đóng</button>
-      {actions.map(([status, label]) => <button key={status} className={'button ' + (status.endsWith('Rejected') || status === 'cancelled' ? 'danger' : item.status === 'approvalPending' ? 'primary' : '')}
-        onClick={() => void apply(status)} disabled={busy}>{label}</button>)}
+      <button className="button" disabled={busy} onClick={onClose}>Đóng</button>
+      {!selectedAction && actions.map(action => <button key={action.id} type="button"
+        className={'button ' + (action.danger ? 'danger' :
+          action.id === item.requestedDispatchMethod ? 'primary' : '')} disabled={busy}
+        onClick={() => {
+          if (action.form) { setSelectedAction(action); setError('') }
+          else void apply(action)
+        }}>{action.label}</button>)}
     </footer>
   </Dialog>
 }

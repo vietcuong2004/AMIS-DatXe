@@ -13,7 +13,7 @@ import { ApprovalHistoryDialog, DispatchPanel } from './DispatchPanel'
 import {
   api, calendarStatuses, formatDate, formatMonth, formatWeek, matches, message, onDay, shiftDate, statuses, todayKey,
 } from './model'
-import type { Booking, Person, Status, Vehicle, View } from './model'
+import type { Booking, Person, Role, Status, Vehicle, View } from './model'
 import './styles.css'
 
 const views: Record<View, string> = { day: 'Ngày', week: 'Tuần', month: 'Tháng' }
@@ -28,7 +28,7 @@ const sections = [
 ] as const
 const shortcuts = [MessageCircle, CalendarDays, Mail, Archive, ClipboardList, UserRound, History, Sparkles, MessageCircle] as const
 type Page = 'calendar' | 'dispatch' | 'fleet'
-type DialogState = { start: string, end?: string } | { booking: Booking } | { history: Booking } | null
+type DialogState = { start: string, end?: string } | { booking: Booking, role?: Role, actor?: string } | { history: Booking } | null
 
 function App() {
   const today = todayKey()
@@ -38,6 +38,7 @@ function App() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [bookings, setBookings] = useState<Booking[]>([])
   const [directory, setDirectory] = useState({ people: [] as Person[], requester: '' })
+  const [dispatchEntry, setDispatchEntry] = useState<{ role: Role, notifications: boolean }>({ role: 'coordinator', notifications: false })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState('')
@@ -119,10 +120,14 @@ function App() {
       ? current.map(booking => booking.id === item.id ? item : booking)
       : [...current, item])
     setDialog(null)
-    setNotice(item.revision === 0 ? 'Đã gửi yêu cầu phê duyệt.' : 'Đã cập nhật chuyến đi.')
+    setNotice(item.revision === 0 ? 'Đã gửi yêu cầu cho HCTH.' : 'Đã cập nhật chuyến đi.')
   }
 
-  function showTrip(booking: Booking) { setDialog({ booking }) }
+  function showTrip(booking: Booking, role?: Role, actor?: string) { setDialog({ booking, role, actor }) }
+  function openDispatch(role: Role, notifications = false) {
+    setDispatchEntry({ role, notifications })
+    setPage('dispatch')
+  }
   function create(start?: string) { setDialog(start ? { start } : { start: date + 'T08:30', end: date + 'T17:30' }) }
   return <div className={'amis-shell' + (navCollapsed ? ' nav-collapsed' : '') + (dockCollapsed ? ' dock-collapsed' : '')}>
     <header className="topbar">
@@ -134,9 +139,10 @@ function App() {
         <button className="button" onClick={() => { setPage('calendar'); setLauncherOpen(false) }}>Lịch đội xe</button>
         <button className="button" onClick={() => { setPage('fleet'); setLauncherOpen(false) }}>Danh sách xe</button>
       </div>}
-      <div className="top-tools" aria-hidden="true">
+      <div className="top-tools">
         <Wrench size={18} /><span className="top-tool-store"><ShoppingCart size={20} /></span>
-        <span className="avatar top-avatar">TS</span><Bell size={20} /><CircleHelp size={20} /><Ellipsis size={21} /><Settings size={20} /><span className="avatar team-avatar">HC</span>
+        <span className="avatar top-avatar">TS</span><button type="button" className="top-action dispatch-notification-trigger" aria-label="Thông báo chuyến xe"
+          onClick={() => openDispatch('requester', true)}><Bell size={20} /></button><CircleHelp size={20} /><Ellipsis size={21} /><Settings size={20} /><span className="avatar team-avatar">HC</span>
       </div>
     </header>
     <aside className="rail">
@@ -227,7 +233,7 @@ function App() {
                   {(Object.keys(views) as View[]).map(value => <button key={value} onClick={() => setView(value)} aria-pressed={value === view}>{views[value]}</button>)}
                 </div>
                 <button className="button primary" onClick={() => create()}><Plus size={17} /> Đặt xe</button>
-                <button className="button dispatch-button" onClick={() => setPage('dispatch')}>
+                <button className="button dispatch-button" onClick={() => openDispatch('coordinator')}>
                   Chờ điều phối
                 </button>
               </div>
@@ -236,7 +242,8 @@ function App() {
               onOpen={showTrip} onCreate={create} onDayClick={day => { setDate(day); setView('day') }} />
           </section>
         </div>}
-        {!loading && !loadError && page === 'dispatch' && <DispatchPanel bookings={bookings} today={today}
+        {!loading && !loadError && page === 'dispatch' && <DispatchPanel key={dispatchEntry.role + dispatchEntry.notifications} bookings={bookings} today={today} requester={directory.requester} people={directory.people}
+          initialRole={dispatchEntry.role} showNotifications={dispatchEntry.notifications}
           onClose={() => setPage('calendar')} onOpen={showTrip} onHistory={history => setDialog({ history })} />}
         {!loading && !loadError && page === 'fleet' && <section className="panel list-panel">
           <div className="list-toolbar"><label className="search"><Search size={17} /><input aria-label="Tìm phương tiện" placeholder="Tìm tên xe, biển số" value={vehicleSearch} onChange={event => setVehicleSearch(event.target.value)} /></label></div>
@@ -252,7 +259,7 @@ function App() {
     </div>
     {dialog && ('start' in dialog ? <CreateDialog start={dialog.start} end={dialog.end} {...directory} onSave={save} onClose={() => setDialog(null)} /> :
       'history' in dialog ? <ApprovalHistoryDialog booking={dialog.history} onClose={() => setDialog(null)} /> :
-      <DetailDialog item={dialog.booking} vehicles={vehicles} onSave={save} onClose={() => setDialog(null)} />)}
+      <DetailDialog item={dialog.booking} vehicles={vehicles} people={directory.people} role={dialog.role} actor={dialog.actor} onSave={save} onClose={() => setDialog(null)} />)}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Đóng thông báo"><X size={16} /></button></div>}
   </div>
 }

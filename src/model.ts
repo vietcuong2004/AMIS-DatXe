@@ -1,4 +1,20 @@
-export type Status = 'approvalPending' | 'approvalRejected' | 'pending' | 'ready' | 'active' | 'done' | 'cancelled' | 'self' | 'public' | 'rentalPending' | 'rental' | 'rentalRejected'
+export type Status = keyof typeof statuses
+export type Role = 'requester' | 'coordinator' | 'approver' | 'handover' | 'driver'
+export type ActionForm = 'companyApprover' | 'reason' | 'assignment' | 'startKm' | 'finishDrive' | 'returnVehicle' | 'rentalRequest' | 'rentalDetails'
+export interface WorkflowAction {
+  id: string
+  role: Role
+  next: Status
+  label: string
+  form?: ActionForm
+  danger?: boolean
+}
+
+export const roleLabels: Record<Role, string> = {
+  requester: 'Người đặt', coordinator: 'HCTH', approver: 'Người phê duyệt',
+  handover: 'Người đặt', driver: 'Tài xế',
+}
+
 export type View = 'day' | 'week' | 'month'
 
 export interface Vehicle {
@@ -32,27 +48,52 @@ export interface Booking {
   origin: string
   destination: string
   coordinator: string
+  coordinatorId?: string
   passengers: string
   driver: string
   notes: string
   purpose?: string
   dispatchMethod?: keyof typeof dispatchMethods
+  requestedDispatchMethod?: keyof typeof dispatchMethods
+  suggestedApproverId?: string
+  suggestedApprover?: string
   leader?: string
   approver?: string
   participants?: string[]
   attachments?: { id: string, name: string, type: string }[]
-  history?: { status: Status, at: string, previous?: Status }[]
+  rejectionReason?: string
+  startKm?: number
+  endKm?: number
+  tripCost?: number
+  returnCondition?: string
+  driverRating?: number
+  rentalApprover?: string
+  rentalReason?: string
+  rentalVehicle?: string
+  rentalPlate?: string
+  rentalDriver?: string
+  actions?: WorkflowAction[]
+  history?: { status: Status, at: string, previous?: Status, label?: string, reason?: string, role?: Role, notify?: Role[], actor?: string, details?: string }[]
 }
 
-export const statuses: Record<Status, string> = {
-  approvalPending: 'Chờ phê duyệt', approvalRejected: 'Từ chối phê duyệt',
-  pending: 'Chưa phân xe', ready: 'Chờ khởi hành', active: 'Đang khởi hành',
-  done: 'Đã trả', cancelled: 'Đã hủy', self: 'Chờ chọn phương tiện', public: 'Đi xe công cộng',
-  rentalPending: 'Chờ duyệt thuê xe', rental: 'Thuê xe dịch vụ', rentalRejected: 'Từ chối duyệt thuê xe',
+export const statuses = {
+  pending: 'Chưa phân xe', companyReview: 'Đang điều phối xe công ty', dispatchRejected: 'HCTH từ chối điều phối',
+  approvalPending: 'Chờ phê duyệt', companyApproved: 'Đã phê duyệt đi xe công ty',
+  approvalRejected: 'Từ chối duyệt đi xe công ty', assigned: 'Đã phân xe',
+  driverConfirmed: 'Chờ lái xe nhập km đầu', ready: 'Chờ khởi hành', active: 'Đang khởi hành',
+  returnPending: 'Chờ trả xe', done: 'Đã trả', cancelled: 'Đã hủy',
+  self: 'Chờ người đặt chọn phương tiện', public: 'Đi xe công cộng',
+  rentalPending: 'Chờ phê duyệt thuê xe', rentalApproved: 'Đã phê duyệt thuê xe',
+  rental: 'Thuê xe dịch vụ', rentalRejected: 'Từ chối duyệt thuê xe',
 }
 
-export const calendarStatuses: Status[] = ['ready', 'active', 'done']
-export const dispatchStatuses: Status[] = ['approvalPending', 'pending', 'self', 'rentalPending', 'rentalRejected', 'approvalRejected']
+export function statusLabel(status: Status, role?: Role) {
+  if (role === 'driver' && status === 'assigned') return 'Chờ lái xe xác nhận'
+  if (role === 'driver' && status === 'returnPending') return 'Lái xe đã hoàn tất thông tin'
+  return statuses[status]
+}
+
+export const calendarStatuses: Status[] = ['assigned', 'driverConfirmed', 'ready', 'active', 'returnPending', 'done']
 
 const fold = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd')
 export const matches = (query: string, ...values: string[]) => fold(values.join(' ')).includes(fold(query.trim()))

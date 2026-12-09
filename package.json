@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch server/index.mjs --dev",
     "build": "tsc --noEmit && vite build",
+    "test": "node --test",
     "start": "node server/index.mjs"
   },
   "dependencies": {
