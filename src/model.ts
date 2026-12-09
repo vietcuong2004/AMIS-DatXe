@@ -1,0 +1,144 @@
+export type Status = 'approvalPending' | 'approvalRejected' | 'pending' | 'ready' | 'active' | 'done' | 'cancelled' | 'self' | 'public' | 'rentalPending' | 'rental' | 'rentalRejected'
+export type View = 'day' | 'week' | 'month'
+
+export interface Vehicle {
+  id: string
+  name: string
+  plate: string
+  kind: string
+  department: string
+}
+
+export interface Person {
+  id: string
+  name: string
+  department: string
+}
+
+export const dispatchMethods = {
+  company: 'Đi xe công ty',
+  selfManaged: 'Bộ phận tự túc phương tiện',
+}
+
+export interface Booking {
+  id: string
+  revision: number
+  title: string
+  status: Status
+  requester: string
+  vehicleId: string
+  start: string
+  end: string
+  origin: string
+  destination: string
+  coordinator: string
+  passengers: string
+  driver: string
+  notes: string
+  purpose?: string
+  dispatchMethod?: keyof typeof dispatchMethods
+  leader?: string
+  approver?: string
+  participants?: string[]
+  attachments?: { id: string, name: string, type: string }[]
+  history?: { status: Status, at: string, previous?: Status }[]
+}
+
+export const statuses: Record<Status, string> = {
+  approvalPending: 'Chờ phê duyệt', approvalRejected: 'Từ chối phê duyệt',
+  pending: 'Chưa phân xe', ready: 'Chờ khởi hành', active: 'Đang khởi hành',
+  done: 'Đã trả', cancelled: 'Đã hủy', self: 'Chờ chọn phương tiện', public: 'Đi xe công cộng',
+  rentalPending: 'Chờ duyệt thuê xe', rental: 'Thuê xe dịch vụ', rentalRejected: 'Từ chối duyệt thuê xe',
+}
+
+export const calendarStatuses: Status[] = ['ready', 'active', 'done']
+export const dispatchStatuses: Status[] = ['approvalPending', 'pending', 'self', 'rentalPending', 'rentalRejected', 'approvalRejected']
+
+const fold = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd')
+export const matches = (query: string, ...values: string[]) => fold(values.join(' ')).includes(fold(query.trim()))
+
+export function dateKey(date: Date) {
+  const two = (value: number) => String(value).padStart(2, '0')
+  return date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate())
+}
+
+export function dateOf(key: string) {
+  return new Date(key + 'T12:00:00')
+}
+
+export function addDays(key: string, count: number) {
+  const date = dateOf(key)
+  date.setDate(date.getDate() + count)
+  return dateKey(date)
+}
+
+export function monday(key: string) {
+  return addDays(key, -((dateOf(key).getDay() + 6) % 7))
+}
+
+export function shiftDate(key: string, view: View, direction: number) {
+  if (view !== 'month') return addDays(key, direction * (view === 'day' ? 1 : 7))
+  const date = dateOf(key)
+  date.setDate(1)
+  date.setMonth(date.getMonth() + direction)
+  return dateKey(date)
+}
+
+export function todayKey() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format()
+}
+
+export function formatDate(key: string, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat('vi-VN', options).format(dateOf(key))
+}
+
+export function formatMonth(key: string) {
+  return formatDate(key, { month: 'long' }).toLocaleLowerCase('vi-VN') + ', ' + key.slice(0, 4)
+}
+
+export function formatWeek(date: string) {
+  const start = monday(date)
+  const end = addDays(start, 6)
+  if (start.slice(0, 4) !== end.slice(0, 4)) {
+    return formatDate(start, { dateStyle: 'short' }) + ' - ' + formatDate(end, { dateStyle: 'short' })
+  }
+  return Number(start.slice(8)) + ' - ' + Number(end.slice(8)) + ' ' + formatMonth(end)
+}
+
+export function onDay(item: Booking, date: string) {
+  return item.start < addDays(date, 1) + 'T00:00' && item.end > date + 'T00:00'
+}
+
+export function timeRange(item: Booking, date?: string) {
+  const start = date && date !== item.start.slice(0, 10) ? '00:00' : item.start.slice(11)
+  const end = date && date !== item.end.slice(0, 10) ? '24:00' : item.end.slice(11)
+  return start + ' – ' + end
+}
+
+export function timestamp(value: string) {
+  return value.slice(11) + ' · ' + formatDate(value.slice(0, 10), { dateStyle: 'short' })
+}
+
+export function tripDuration(start: string, end: string) {
+  return (Date.parse(end + 'Z') - Date.parse(start + 'Z')) / 60_000
+}
+
+export function formatDuration(minutes: number) {
+  if (!(minutes >= 0)) return '—'
+  const hours = Math.floor(minutes / 60)
+  return [hours > 0 && hours + ' giờ', (minutes % 60 > 0 || hours === 0) && (minutes % 60) + ' phút']
+    .filter(Boolean).join(' ')
+}
+
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const response = await fetch('/api/' + path, body === undefined ? { method } : {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.message || 'Không thể tải dữ liệu.')
+  return data
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : 'Có lỗi khi kết nối máy chủ.'
+}

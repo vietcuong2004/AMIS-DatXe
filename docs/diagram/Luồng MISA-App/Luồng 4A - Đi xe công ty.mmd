@@ -1,0 +1,121 @@
+---
+title: LUỒNG 4A - ĐI XE CÔNG TY
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    fontFamily: Arial
+    fontSize: 14px
+    primaryColor: "#FFFFFF"
+    primaryTextColor: "#1F2937"
+    primaryBorderColor: "#2563EB"
+    lineColor: "#475569"
+    edgeLabelBackground: "#FFFFFF"
+  flowchart:
+    wrappingWidth: 340
+    nodeSpacing: 45
+    rankSpacing: 60
+    padding: 12
+    curve: linear
+    useMaxWidth: false
+  swimlane:
+    lineHops: false
+    automaticLaneOrdering: false
+    ignoreCrossLaneEdges: false
+---
+swimlane-beta TD
+
+%% Luồng MISA - App
+%% Nguồn: canvas trong Quy trình đặt xe.drawio.html
+
+subgraph REQUESTER ["1. NGƯỜI ĐẶT"]
+    AE2INFO["4a-E2.2<br/>Hành động: Người đặt nhận thông báo từ chối điều phối và chọn 1 trong 2 hành động<br/>Tab UI: Tôi đặt<br/>Trạng thái: HCTH từ chối điều phối"]
+    AE2{"Xử lý?"}
+    AE3INFO["4a-E3.2<br/>Hành động: Người đặt nhận thông báo từ chối phê duyệt<br/>Tab UI: Tôi đặt<br/>Trạng thái: Từ chối duyệt đi xe công ty"]
+    AE3{"Xử lý?"}
+    ACANCEL["Hủy chuyến<br/>Hành động: Người đặt bấm Hủy chuyến<br/>Tab UI: Tôi đặt<br/>Trạng thái: Đã hủy"]
+    END_ACANCEL(( ))
+    ARESUBMIT["Gửi lại đơn<br/>Hành động: Người đặt bấm Gửi lại<br/>Tab UI: Tôi đặt<br/>Trạng thái: Chưa phân xe"]
+    A09["Bước 9a.1<br/>Hành động: Người đặt nhận thông báo<br/>thông tin xe và tài xế<br/>Tab UI: Tôi đặt<br/>Trạng thái: Đã phân xe"]
+    A10["Bước 10a.1<br/>Hành động: Người đặt theo dõi<br/>chuyến xe sau khi tài xế xác nhận<br/>Tab UI: Tôi đặt - Theo dõi chung<br/>Trạng thái: Chờ lái xe nhập km đầu"]
+    A12["Bước 12a<br/>Hành động: Người đặt bấm Nhận xe<br/>và bắt đầu chuyến đi<br/>Tab UI: Nhận và trả xe<br/>Trạng thái: Đang khởi hành"]
+    A13["Bước 13a.2<br/>Hành động: Người đặt nhận thông báo<br/>kết thúc chuyến đi từ tài xế<br/>Tab UI: Nhận và trả xe<br/>Trạng thái: Chờ trả xe"]
+    A14["Bước 14a<br/>Hành động: Người đặt nhập tình trạng xe<br/>khi trả, đánh giá tài xế và bấm Trả xe<br/>Tab UI: Nhận và trả xe<br/>Trạng thái: Đã trả"]
+    END_A14(( ))
+end
+
+subgraph DRIVER ["2. TÀI XẾ"]
+    B09["Bước 9a.2<br/>Hành động: Tài xế nhận thông báo<br/>phân công thực hiện chuyến xe<br/>Tab UI: Lái xe - Cầm xử lý<br/>Trạng thái: Chờ lái xe xác nhận"]
+    B10["Bước 10a<br/>Hành động: Tài xế bấm Xác nhận<br/>thực hiện chuyến xe<br/>Tab UI: Lái xe - Cần xử lý<br/>Trạng thái: Chờ lái xe nhập km đầu"]
+    B11["Bước 11a<br/>Hành động: Tài xế nhập KM đầu<br/>và bấm Gửi cho người đặt<br/>Tab UI: Lái xe - Theo dõi chung<br/>Trạng thái: Chờ khởi hành"]
+    B12["Bước 12a.1<br/>Hành động: Tài xế thực hiện chuyến đi<br/>sau khi người đặt nhận xe<br/>Tab UI: Lái xe<br/>Trạng thái: Đang khởi hành"]
+    B13["Bước 13a.1<br/>Hành động: Tài xế nhập KM lúc trả xe,<br/>chi phí phát sinh và bấm Gửi cho người đặt<br/>Tab UI: Lái xe<br/>Trạng thái: Lái xe đã hoàn tất thông tin"]
+end
+
+subgraph COORDINATOR ["3. HCTH - NGƯỜI ĐIỀU PHỐI"]
+    LIEN_KET_4A_DI(["Từ Sơ đồ tổng · Bước 3a"]):::lienKet
+    C04["Bước 4<br/>Hành động: HCTH chọn hình thức<br/>Phê duyệt đơn<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chưa phân xe"]
+    C05{"Xử lý?"}
+    C05REJECT["4a-E2.1<br/>Hành động: HCTH bấm Từ chối,<br/>nhập lý do và gửi thông báo cho người đặt<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: HCTH từ chối điều phối"]
+    C05SEND["Bước 5a<br/>Hành động: HCTH chọn người phê duyệt<br/>và bấm Gửi phê duyệt<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chờ phê duyệt"]
+    C08RECALL["4a-E4.1<br/>Hành động: HCTH bấm Thu hồi<br/>để thực hiện điều phối lại<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chưa phân xe"]
+    C08{"HCTH xác nhận Phân xe?"}
+    C08ASSIGN["Bước 8a<br/>Hành động: HCTH chọn xe,<br/>chọn tài xế và bấm Gửi<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Đã phân xe"]
+    LIEN_KET_4A_VE(["Đến Sơ đồ tổng · Bước 3a"]):::lienKet
+end
+
+subgraph APPROVER ["4. NGƯỜI PHÊ DUYỆT - BGĐ"]
+    D06INFO["Bước 6a<br/>Hành động: Người phê duyệt<br/>tiếp nhận và xem đơn đặt xe<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chờ phê duyệt"]
+    D06{"Duyệt?"}
+    D06REJECT["4a-E3.1<br/>Hành động: Người phê duyệt<br/>bấm Từ chối đơn đặt xe<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Từ chối duyệt đi xe công ty"]
+    D07["Bước 7a<br/>Hành động: Người phê duyệt<br/>bấm Phê duyệt đơn đặt xe<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Đã phê duyệt đi xe công ty"]
+end
+
+%% Đường nối
+ACANCEL --> END_ACANCEL
+A14 --> END_A14
+AE2INFO --> AE2
+AE2 -->|"Hủy chuyến"| ACANCEL
+AE2 -->|"Gửi lại"| ARESUBMIT
+AE3INFO --> AE3
+AE3 -->|"Hủy chuyến"| ACANCEL
+AE3 -->|"Gửi lại"| ARESUBMIT
+A09 --> A10
+A13 --> A14
+B09 --> B10
+B10 --> B11
+B12 --> B13
+C08 -->|"Thu hồi"| C08RECALL
+C04 --> C05
+C05 -->|"Gửi phê duyệt"| C05SEND
+C05 -->|"Từ chối"| C05REJECT
+C08 -->|"Xác nhận"| C08ASSIGN
+D06INFO --> D06
+D06 -->|"Phê duyệt"| D07
+D06 -->|"Từ chối"| D06REJECT
+C05REJECT --> AE2INFO
+C05SEND --> D06INFO
+D06REJECT --> AE3INFO
+D07 --> C08
+C08ASSIGN -->|"Thông báo người đặt"| A09
+C08ASSIGN -->|"Thông báo tài xế"| B09
+B10 --> A10
+B11 -->|"Gửi thông tin KM đầu"| A12
+A12 -->|"Bắt đầu chuyến đi"| B12
+B13 -->|"Thông báo kết thúc chuyến đi"| A13
+A10 -.-> B11
+LIEN_KET_4A_DI --> C04
+C08RECALL -->|"Quay lại bước 3a"| LIEN_KET_4A_VE
+
+style REQUESTER fill:#E8F1FF,stroke:#93B4E7,color:#1F2937
+style DRIVER fill:#E8F7EE,stroke:#86C9A0,color:#1F2937
+style COORDINATOR fill:#FFF3E0,stroke:#E7B875,color:#1F2937
+style APPROVER fill:#F3E8FF,stroke:#BEA0E5,color:#1F2937
+
+classDef default fill:#FFFFFF,stroke:#2563EB,color:#1F2937,stroke-width:1px
+classDef endpoint fill:#000000,stroke:#FF0000,stroke-width:2px
+classDef lienKet fill:#F8FAFC,stroke:#64748B,color:#1F2937,stroke-dasharray:4 3
+class END_A14,END_ACANCEL endpoint
+linkStyle default stroke:#475569,stroke-width:1px
+linkStyle 3 stroke:#DC2626,stroke-width:2px,color:#DC2626
+linkStyle 6 stroke:#DC2626,stroke-width:2px,color:#DC2626

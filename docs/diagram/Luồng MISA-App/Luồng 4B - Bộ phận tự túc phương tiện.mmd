@@ -1,0 +1,91 @@
+---
+title: LUỒNG 4B - BỘ PHẬN TỰ TÚC PHƯƠNG TIỆN
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    fontFamily: Arial
+    fontSize: 14px
+    primaryColor: "#FFFFFF"
+    primaryTextColor: "#1F2937"
+    primaryBorderColor: "#2563EB"
+    lineColor: "#475569"
+    edgeLabelBackground: "#FFFFFF"
+  flowchart:
+    wrappingWidth: 340
+    nodeSpacing: 45
+    rankSpacing: 60
+    padding: 12
+    curve: linear
+    useMaxWidth: false
+  swimlane:
+    lineHops: false
+    automaticLaneOrdering: false
+    ignoreCrossLaneEdges: false
+---
+swimlane-beta TD
+
+%% Luồng MISA - App
+%% Nguồn: canvas trong Quy trình đặt xe.drawio.html
+
+subgraph REQUESTER ["1. NGƯỜI ĐẶT"]
+    A06["Bước 5b<br/>Hành động: Người đặt nhận đơn từ HCTH<br/>và chọn loại phương tiện<br/>Tab UI: Tôi đặt<br/>Trạng thái: Chờ người đặt chọn PT"]
+    A06DECISION{"Chọn Loại PT?"}
+    A07PUBLIC["Bước 7b1<br/>Hành động: Người đặt chọn Xe công cộng<br/>và bấm Gửi HCTH<br/>Tab UI: Tôi đặt<br/>Trạng thái: Đi xe công cộng"]
+    A07SERVICE["Bước 7b2<br/>Hành động: Người đặt chọn Thuê xe dịch vụ,<br/>chọn người phê duyệt thuê xe dịch vụ,<br/>nhập Giải trình lý do<br/>và bấm Gửi phê duyệt<br/>Tab UI: Tôi đặt<br/>Trạng thái: Chờ phê duyệt thuê xe"]
+    AE2INFO["4b-E2.2<br/>Hành động: Người đặt nhận thông báo<br/>từ chối phê duyệt thuê xe<br/>Tab UI: Tôi đặt<br/>Trạng thái: Từ chối duyệt thuê xe"]
+    AE2DECISION{"Xử lý?"}
+    ACANCEL["Hủy chuyến<br/>Hành động: Người đặt bấm Hủy chuyến<br/>Tab UI: Tôi đặt<br/>Trạng thái: Đã hủy"]
+    END_ACANCEL(( ))
+    ARESUBMIT["Gửi lại đơn<br/>Hành động: Người đặt bấm Gửi lại, Quay lại bước 3<br/>Tab UI: Tôi đặt<br/>Trạng thái: Chưa phân xe"]
+end
+
+subgraph COORDINATOR ["2. HCTH - NGƯỜI ĐIỀU PHỐI"]
+    LIEN_KET_4B_DI(["Từ Sơ đồ tổng · Bước 3b"]):::lienKet
+    C05["Bước 4b<br/>Hành động: HCTH bấm Gửi về người đặt<br/>để người đặt chọn loại phương tiện<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chờ người đặt chọn PT"]
+    C10DECISION{"Xác nhận đơn?"}
+    C10COMPLETE["Bước 10b<br/>Hành động: HCTH nhập thông tin<br/>xe dịch vụ và bấm Hoàn thành<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Thuê xe dịch vụ"]
+    END_C10COMPLETE(( ))
+    C10RECALL["4b-E3.1<br/>Hành động: HCTH bấm Thu hồi<br/>để thực hiện điều phối lại<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chờ phân xe"]
+    LIEN_KET_4B_VE(["Đến Sơ đồ tổng · Bước 3b"]):::lienKet
+end
+
+subgraph APPROVER ["3. NGƯỜI PHÊ DUYỆT - BGĐ"]
+    D08["Bước 8b<br/>Hành động: Người phê duyệt tiếp nhận<br/>và xem đề nghị thuê xe dịch vụ<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Chờ phê duyệt thuê xe"]
+    D08DECISION{"Duyệt?"}
+    D08REJECT["4b-E2.1<br/>Hành động: Người phê duyệt<br/>bấm Từ chối thuê xe dịch vụ<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Từ chối duyệt thuê xe"]
+    D09["Bước 9b<br/>Hành động: Người phê duyệt<br/>bấm Phê duyệt thuê xe dịch vụ<br/>Tab UI: Điều phối và phê duyệt<br/>Trạng thái: Đã phê duyệt thuê xe"]
+end
+
+%% Đường nối
+%% Đích theo vị trí mũi tên trên canvas là Bước 3b. Nhãn gốc ghi Quay lại bước 4.
+ACANCEL --> END_ACANCEL
+A06DECISION -->|"6b1. Đi xe công cộng"| A07PUBLIC
+A06 --> A06DECISION
+A06DECISION -->|"6b2. Thuê xe dịch vụ"| A07SERVICE
+AE2INFO --> AE2DECISION
+AE2DECISION -->|"Hủy chuyến"| ACANCEL
+AE2DECISION -->|"Gửi lại"| ARESUBMIT
+C10COMPLETE --> END_C10COMPLETE
+C10DECISION -->|"Xác nhận"| C10COMPLETE
+C10DECISION -->|"Thu hồi"| C10RECALL
+D08 --> D08DECISION
+D08DECISION -->|"Phê duyệt"| D09
+D08DECISION -->|"Từ chối"| D08REJECT
+C05 -->|"Gửi về người đặt"| A06
+A07SERVICE -->|"Chuyển đơn cho người phê duyệt"| D08
+D08REJECT -->|"Chuyển đơn về người đặt"| AE2INFO
+D09 -->|"Chuyển đơn cho HCTH"| C10DECISION
+LIEN_KET_4B_DI --> C05
+C10RECALL -->|"Quay lại bước 4"| LIEN_KET_4B_VE
+
+style REQUESTER fill:#E8F1FF,stroke:#93B4E7,color:#1F2937
+style COORDINATOR fill:#FFF3E0,stroke:#E7B875,color:#1F2937
+style APPROVER fill:#F3E8FF,stroke:#BEA0E5,color:#1F2937
+
+classDef default fill:#FFFFFF,stroke:#2563EB,color:#1F2937,stroke-width:1px
+classDef endpoint fill:#000000,stroke:#FF0000,stroke-width:2px
+classDef lienKet fill:#F8FAFC,stroke:#64748B,color:#1F2937,stroke-dasharray:4 3
+class END_ACANCEL,END_C10COMPLETE endpoint
+linkStyle default stroke:#475569,stroke-width:1px
+linkStyle 5 stroke:#DC2626,stroke-width:2px,color:#DC2626

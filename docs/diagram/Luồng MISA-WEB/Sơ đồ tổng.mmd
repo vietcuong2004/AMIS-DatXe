@@ -1,0 +1,75 @@
+---
+title: QUY TRÌNH ĐẶT XE - SƠ ĐỒ TỔNG
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    fontFamily: Arial
+    fontSize: 14px
+    primaryColor: "#FFFFFF"
+    primaryTextColor: "#1F2937"
+    primaryBorderColor: "#2563EB"
+    lineColor: "#475569"
+    edgeLabelBackground: "#FFFFFF"
+  flowchart:
+    wrappingWidth: 340
+    nodeSpacing: 45
+    rankSpacing: 60
+    padding: 12
+    curve: linear
+    useMaxWidth: false
+  swimlane:
+    lineHops: false
+    automaticLaneOrdering: false
+    ignoreCrossLaneEdges: false
+---
+swimlane-beta TD
+
+%% Luồng MISA - WEB
+%% Nguồn: canvas trong Quy trình đặt xe.drawio.html
+
+subgraph REQUESTER ["1. NGƯỜI ĐẶT"]
+    A01["Bước 1<br/>Hành động: Người đặt bấm Đặt xe,<br/>nhập thông tin cơ bản<br/>và chọn HCTH điều phối xe<br/>App: AMIS Nhân viên / Đặt xe<br/>Trạng thái: Chưa phân xe"]
+    A02["Bước 2<br/>Hành động: Người đặt bấm Gửi hoặc Hủy chuyến<br/>App: AMIS Nhân viên / Đặt xe<br/>Trạng thái: Chưa phân xe"]
+    LUA_CHON{"Lựa chọn"}
+    ACANCEL["Ngoại lệ E1<br/>Hành động: Người đặt bấm Hủy chuyến<br/>App: AMIS Nhân viên / Đặt xe<br/>Trạng thái: Đã hủy"]
+    END_ACANCEL(( ))
+end
+
+subgraph COORDINATOR ["2. HCTH - NGƯỜI ĐIỀU PHỐI"]
+    LIEN_KET_4A_VE(["Từ Luồng 4A - Đi xe công ty · 4a-E4.1"]):::lienKet
+    LIEN_KET_4B_VE(["Từ Luồng 4B - Bộ phận tự túc phương tiện · 4b-E3.1"]):::lienKet
+    C02["Bước 3<br/>Hành động: HCTH tiếp nhận đơn<br/>và chọn hình thức điều phối xe<br/>App: AMIS Tài sản<br/>Trạng thái: Chưa phân xe"]
+    C03{"Hình thức?"}
+    C03A["Bước 3a<br/>Hành động: HCTH chọn Đi xe công ty<br/>App: AMIS Tài sản<br/>Trạng thái: Chưa phân xe<br/>Chuyển sang sơ đồ luồng 4a"]
+    C03B["Bước 3b<br/>Hành động: HCTH chọn Bộ phận<br/>tự túc phương tiện<br/>App: AMIS Tài sản<br/>Trạng thái: Chưa phân xe<br/>Chuyển sang sơ đồ luồng 4b"]
+    GHI_CHU["2 app:<br/>- AMIS Nhân viên / Tab #quot;Đặt xe#quot;<br/>- AMIS Tài sản / Quản lý ô tô / Vận hành / Phân xe"]
+    LIEN_KET_4A_DI(["Đến Luồng 4A - Đi xe công ty · Bước 4"]):::lienKet
+    LIEN_KET_4B_DI(["Đến Luồng 4B - Bộ phận tự túc phương tiện · Bước 4b"]):::lienKet
+end
+
+%% Đường nối
+A02 --> LUA_CHON
+ACANCEL --> END_ACANCEL
+A01 --> A02
+C02 --> C03
+C03 -->|"Đi xe công ty"| C03A
+C03 -->|"Bộ phận tự túc phương tiện"| C03B
+LUA_CHON -->|"Gửi"| C02
+C02 -->|"HCTH hủy chuyến"| ACANCEL
+C03A --> LIEN_KET_4A_DI
+C03B --> LIEN_KET_4B_DI
+LIEN_KET_4B_VE --> C03B
+LIEN_KET_4A_VE --> C03A
+
+style REQUESTER fill:#E8F1FF,stroke:#93B4E7,color:#1F2937
+style COORDINATOR fill:#FFF3E0,stroke:#E7B875,color:#1F2937
+
+classDef default fill:#FFFFFF,stroke:#2563EB,color:#1F2937,stroke-width:1px
+classDef endpoint fill:#000000,stroke:#FF0000,stroke-width:2px
+classDef lienKet fill:#F8FAFC,stroke:#64748B,color:#1F2937,stroke-dasharray:4 3
+classDef note fill:#FFF9B2,stroke:none,color:#000000
+class GHI_CHU note
+class END_ACANCEL endpoint
+linkStyle default stroke:#475569,stroke-width:1px
+linkStyle 7 stroke:#DC2626,stroke-width:2px,color:#DC2626
