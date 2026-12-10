@@ -2,7 +2,7 @@ import { CarFront, Clock3, MapPin, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { StatusBadge } from './Calendar'
-import { api, dispatchMethods, message, statusLabel, timestamp } from './model'
+import { api, dispatchMethods, message, statusLabel, timestamp, transportTypes } from './model'
 import type { ActionForm, Booking, Person, Role, Vehicle, WorkflowAction } from './model'
 
 export function Dialog({ title, subtitle, children, onClose, className, busy = false, initialFocus }: {
@@ -77,8 +77,8 @@ function ActionFields({ form, people, vehicles, item }: {
       </>
     case 'rentalRequest':
       return <>
-        <PersonField name="rentalApproverId" label="Người phê duyệt thuê xe" people={people} selectedId={item.suggestedApproverId} />
-        <label className="span-two">Giải trình lý do<textarea name="rentalReason" required maxLength={500} /></label>
+        <PersonField name="rentalApproverId" label="Người phê duyệt thuê xe dịch vụ" people={people} selectedId={item.suggestedApproverId} />
+        <label className="span-two">Giải trình lý do<textarea name="rentalReason" defaultValue={item.requestedRentalReason} required maxLength={500} /></label>
       </>
     case 'rentalDetails':
       return <>
@@ -101,10 +101,15 @@ export function DetailDialog({ item, vehicles, people, role, actor, onClose, onS
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [selectedAction, setSelectedAction] = useState<WorkflowAction | null>(null)
+  const [transport, setTransport] = useState('')
   const vehicle = vehicles.find(vehicle => vehicle.id === item.vehicleId)
   const approver = item.status === 'rentalPending' ? item.rentalApprover || item.approver : item.approver
   const assignedActor = role === 'approver' ? approver : role === 'driver' ? item.driver : undefined
   const actions = (item.actions || []).filter(action => action.role === role && (!assignedActor || assignedActor === actor))
+  const choosingTransport = item.status === 'self' && actions.some(action => action.id === 'publicTransport' || action.id === 'requestRental')
+  const transportAction = actions.find(action => transport === 'public' ? action.id === 'publicTransport' :
+    transport === 'rental' && action.id === 'requestRental')
+
 
   async function apply(action: WorkflowAction, fields: Record<string, unknown> = {}) {
     setBusy(true)
@@ -131,6 +136,8 @@ export function DetailDialog({ item, vehicles, people, role, actor, onClose, onS
         <div><dt>HCTH điều phối xe</dt><dd>{item.coordinator}</dd></div>
         {item.purpose && <div><dt>Mục đích</dt><dd>{item.purpose}</dd></div>}
         {item.requestedDispatchMethod && <div><dt>Hình thức đề xuất</dt><dd>{dispatchMethods[item.requestedDispatchMethod]}</dd></div>}
+        {item.requestedTransportType && <div><dt>Loại phương tiện đề xuất</dt><dd>{transportTypes[item.requestedTransportType]}</dd></div>}
+        {item.requestedRentalReason && <div><dt>Giải trình lý do thuê xe</dt><dd>{item.requestedRentalReason}</dd></div>}
         {item.suggestedApprover && <div><dt>Người phê duyệt đề xuất</dt><dd>{item.suggestedApprover}</dd></div>}
         {item.dispatchMethod && <div><dt>Hình thức điều phối</dt><dd>{dispatchMethods[item.dispatchMethod]}</dd></div>}
         {item.approver && <div><dt>Người phê duyệt</dt><dd>{item.approver}</dd></div>}
@@ -148,6 +155,25 @@ export function DetailDialog({ item, vehicles, people, role, actor, onClose, onS
         {!!item.attachments?.length && <div><dt>Ảnh đính kèm</dt><dd className="detail-attachments">{item.attachments.map(image =>
           <a key={image.id} href={'/api/bookings/' + item.id + '/attachments/' + image.id} target="_blank" rel="noreferrer">{image.name}</a>)}</dd></div>}
       </dl>
+      {choosingTransport && <form className="assignment" onSubmit={event => {
+        event.preventDefault()
+        if (transportAction) void apply(transportAction, Object.fromEntries(new FormData(event.currentTarget)))
+      }}>
+        <h3>Chọn loại phương tiện</h3>
+        <div className="fields">
+          <label className="span-two">Loại phương tiện
+            <select aria-label="Loại phương tiện" required value={transport} disabled={busy} onChange={event => { setTransport(event.target.value); setError('') }}>
+              <option value="">Chọn loại phương tiện</option>
+              <option value="public">Xe công cộng</option>
+              <option value="rental">Thuê xe dịch vụ</option>
+            </select>
+          </label>
+          {transport === 'rental' && <ActionFields form="rentalRequest" item={item} people={people} vehicles={vehicles} />}
+        </div>
+        {transportAction && <button className="button primary" type="submit" disabled={busy}>
+          {transport === 'public' ? 'Gửi HCTH' : 'Gửi phê duyệt'}
+        </button>}
+      </form>}
       {selectedAction?.form && <form className="assignment" onSubmit={event => {
         event.preventDefault()
         void apply(selectedAction, Object.fromEntries(new FormData(event.currentTarget)))
@@ -161,7 +187,7 @@ export function DetailDialog({ item, vehicles, people, role, actor, onClose, onS
     </div>
     <footer className="dialog-actions">
       <button className="button" disabled={busy} onClick={onClose}>Đóng</button>
-      {!selectedAction && actions.map(action => <button key={action.id} type="button"
+      {!choosingTransport && !selectedAction && actions.map(action => <button key={action.id} type="button"
         className={'button ' + (action.danger ? 'danger' :
           action.id === item.requestedDispatchMethod ? 'primary' : '')} disabled={busy}
         onClick={() => {

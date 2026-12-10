@@ -3,11 +3,11 @@ import {
   Hash, Search, UserRoundCheck, X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Dialog } from './BookingDialog'
-import { StatusBadge } from './Calendar'
-import { addDays, calendarStatuses, formatDate, formatDuration, matches, roleLabels, shiftDate, statusLabel, tripDuration } from './model'
-import type { Booking, Person, Role, Status } from './model'
-import './dispatch-panel.css'
+import { Dialog } from '../BookingDialog'
+import { StatusBadge } from '../Calendar'
+import { addDays, calendarStatuses, formatDate, formatDuration, matches, roleLabels, shiftDate, statusLabel, tripDuration } from '../model'
+import type { Booking, Person, Role, Status } from '../model'
+import '../dispatch-panel.css'
 
 const timeFilters = {
   all: 'Tất cả',
@@ -67,7 +67,7 @@ function TripCard({ booking, role, needsAction, onOpen, onHistory }: {
   </article>
 }
 
-export function DispatchPanel({ bookings, today, requester, people, initialRole, showNotifications, onClose, onOpen, onHistory }: {
+export function DispatchPage({ bookings, today, requester, people, initialRole, showNotifications, onClose, onOpen, onHistory }: {
   bookings: Booking[]
   today: string
   requester: string

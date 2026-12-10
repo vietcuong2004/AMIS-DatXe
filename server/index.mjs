@@ -3,13 +3,14 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { resolve, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import pagePaths from '../src/pages/paths.json' with { type: 'json' }
 import { vehicles, createExamples } from './seed.mjs'
 import { currentRequester, people } from './directory.mjs'
 import { presentBooking, readBookingWorkflow, scheduledStatuses, workflowFor } from './workflow.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dist = join(root, 'dist')
-const calendarPaths = new Set(['/', '/ams/car-management/car-assignment', '/ams/car-management/car-assignment/'])
+const appPaths = new Set(['', ...Object.values(pagePaths)])
 const dataFile = process.env.FLEET_DATA_FILE || join(root, 'data', 'bookings.json')
 const attachmentsDirectory = dataFile + '.attachments'
 const maxAttachmentSize = 2 * 1024 * 1024
@@ -145,11 +146,19 @@ function createBooking(body, images) {
   }
   const coordinatorId = field(body, 'coordinatorId', true)
   const coordinator = personName(coordinatorId, 'HCTH điều phối xe')
-  const requestedDispatchMethod = field(body, 'requestedDispatchMethod')
-  if (requestedDispatchMethod && !['company', 'selfManaged'].includes(requestedDispatchMethod)) {
+  const requestedDispatchMethod = field(body, 'requestedDispatchMethod', true)
+  if (!['company', 'selfManaged'].includes(requestedDispatchMethod)) {
     throw new ApiError(400, 'Hình thức điều phối không hợp lệ.')
   }
-  const suggestedApproverId = field(body, 'suggestedApproverId')
+  const selfManaged = requestedDispatchMethod === 'selfManaged'
+  const requestedTransportType = selfManaged ? field(body, 'requestedTransportType', true) : undefined
+  if (selfManaged && !['rental', 'public'].includes(requestedTransportType)) {
+    throw new ApiError(400, 'Loại phương tiện không hợp lệ.')
+  }
+  const needsRentalReason = requestedTransportType === 'rental'
+  const requestedRentalReason = needsRentalReason ? field(body, 'requestedRentalReason', true, 500) : undefined
+  const needsApprover = !selfManaged || needsRentalReason
+  const suggestedApproverId = needsApprover ? field(body, 'suggestedApproverId', true) : undefined
   const suggestedApprover = suggestedApproverId ? personName(suggestedApproverId, 'người phê duyệt') : undefined
 
   if (!Array.isArray(body.participantIds) || body.participantIds.length > people.length) {
@@ -165,8 +174,8 @@ function createBooking(body, images) {
     origin: field(body, 'origin', true), destination: field(body, 'destination', true),
     passengers: '', notes: field(body, 'notes', false, 1000), start, end, leader, participants,
     purpose: field(body, 'purpose', false, 500),
-    requestedDispatchMethod: requestedDispatchMethod || undefined,
-    suggestedApproverId: suggestedApproverId || undefined,
+    requestedDispatchMethod, requestedTransportType, requestedRentalReason,
+    suggestedApproverId,
     suggestedApprover,
     attachments: images.map(image => image.metadata),
     history: [{ status: 'pending', at: new Date().toISOString(), label: 'Đã gửi HCTH điều phối', notify: ['coordinator'] }],
@@ -306,7 +315,7 @@ const server = createServer(async (request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname
     if (pathname.startsWith('/api/')) return await api(request, response, pathname)
     if (vite) return vite.middlewares(request, response)
-    const file = calendarPaths.has(pathname) ? join(dist, 'index.html') : resolve(dist, '.' + decodeURIComponent(pathname))
+    const file = appPaths.has(pathname.replace(/\/$/, '')) ? join(dist, 'index.html') : resolve(dist, '.' + decodeURIComponent(pathname))
     if (!file.startsWith(dist + '/') || !mime[extname(file)]) throw new ApiError(404, 'Không tìm thấy trang.')
     const content = await readFile(file)
     response.writeHead(200, { 'Content-Type': mime[extname(file)] })

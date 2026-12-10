@@ -1,0 +1,8 @@
+{
+  "calendar": "/ams/car-management/car-assignment",
+  "fleet": "/ams/car-management/car-list",
+  "dispatch": "/ams/car-management/car-assignment/dispatch",
+  "settings": "/ams/settings/booking-workflow",
+  "companySettings": "/ams/settings/booking-workflow/company",
+  "selfManagedSettings": "/ams/settings/booking-workflow/self-managed"
+}

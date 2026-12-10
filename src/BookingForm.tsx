@@ -2,7 +2,7 @@ import { CalendarDays, ChevronDown, Clock3, Info, MapPin, Plus, Upload, X } from
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Dialog } from './BookingDialog'
-import { addDays, api, dispatchMethods, formatDuration, matches, message, tripDuration } from './model'
+import { addDays, api, dispatchMethods, formatDuration, matches, message, transportTypes, tripDuration } from './model'
 import type { Booking, Person } from './model'
 import './booking-form.css'
 
@@ -14,12 +14,12 @@ function Required() {
   return <span aria-hidden="true" className="booking-required">*</span>
 }
 
-function Avatar({ name }: { name: string }) {
+export function Avatar({ name }: { name: string }) {
   const initials = name.trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toUpperCase()
   return <span className="booking-avatar" aria-hidden="true">{initials}</span>
 }
 
-function PeoplePicker({ picker, people, initial, query, onClose, onConfirm }: {
+export function PeoplePicker({ picker, people, initial, query, onClose, onConfirm }: {
   picker: PickerState
   people: Person[]
   initial: string[]
@@ -109,12 +109,18 @@ export function CreateDialog({ start, end, people, requester, onClose, onSave }:
   const [picker, setPicker] = useState<PickerState | null>(null)
   const [leaderId, setLeaderId] = useState('')
   const [participantIds, setParticipantIds] = useState<string[]>([])
+  const [dispatchMethod, setDispatchMethod] = useState<keyof typeof dispatchMethods>('company')
+  const [transportType, setTransportType] = useState<keyof typeof transportTypes>('rental')
   const [participantSearch, setParticipantSearch] = useState('')
   const [images, setImages] = useState<File[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   const title = useRef<HTMLInputElement>(null)
+
+  const selfManaged = dispatchMethod === 'selfManaged'
+  const needsRentalReason = selfManaged && transportType === 'rental'
+  const needsApprover = !selfManaged || needsRentalReason
 
   const startValue = startDate + 'T' + startTime
   const endValue = endDate + 'T' + endTime
@@ -197,22 +203,31 @@ export function CreateDialog({ start, end, people, requester, onClose, onSave }:
                   {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select><ChevronDown size={14} aria-hidden="true" />
               </span></label>
-            <label className="booking-row"><span className="booking-label">Hình thức điều phối</span>
+            <label className="booking-row"><span className="booking-label">Hình thức điều phối<Required /></span>
               <span className="booking-select">
-                <select className="booking-input" name="requestedDispatchMethod" aria-label="Hình thức điều phối" defaultValue="company">
+                <select className="booking-input" name="requestedDispatchMethod" aria-label="Hình thức điều phối" value={dispatchMethod} required
+                  onChange={event => setDispatchMethod(event.target.value as keyof typeof dispatchMethods)}>
                   {Object.entries(dispatchMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select><ChevronDown size={14} aria-hidden="true" />
               </span></label>
-            <label className="booking-row"><span className="booking-label">Người phê duyệt</span>
+            {selfManaged && <label className="booking-row"><span className="booking-label">Loại phương tiện<Required /></span>
               <span className="booking-select">
-                <select className="booking-input" name="suggestedApproverId" aria-label="Người phê duyệt" defaultValue="">
+                <select className="booking-input" name="requestedTransportType" aria-label="Loại phương tiện" value={transportType} required
+                  onChange={event => setTransportType(event.target.value as keyof typeof transportTypes)}>
+                  {Object.entries(transportTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select><ChevronDown size={14} aria-hidden="true" />
+              </span></label>}
+            {needsApprover && <label className="booking-row"><span className="booking-label">Người phê duyệt<Required /></span>
+              <span className="booking-select">
+                <select className="booking-input" name="suggestedApproverId" aria-label="Người phê duyệt" defaultValue="" required>
                   <option value="">Chọn người phê duyệt</option>
                   {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select><ChevronDown size={14} aria-hidden="true" />
-              </span></label>
-            <label className="booking-row booking-row-top"><span className="booking-label">Ghi chú</span>
-              <textarea className="booking-input booking-notes" name="notes" placeholder="Nhập ghi chú" rows={2} maxLength={1000} />
-            </label>
+              </span></label>}
+            {needsRentalReason && <label className="booking-row booking-row-top"><span className="booking-label">Giải trình lý do<Required /></span>
+              <textarea className="booking-input booking-notes" name="requestedRentalReason" aria-label="Giải trình lý do"
+                placeholder="Nhập giải trình lý do thuê xe dịch vụ" rows={3} maxLength={500} required />
+            </label>}
             <div className="booking-row booking-row-top"><span className="booking-label">Ảnh đính kèm<Required /></span>
               <div className="booking-attachments">
                 <input type="file" ref={upload} aria-label="Ảnh đính kèm" accept={allowedImages.join(',')} multiple hidden
@@ -250,7 +265,7 @@ export function CreateDialog({ start, end, people, requester, onClose, onSave }:
         </aside>
       </div>
       <footer className="dialog-actions"><button type="button" className="button" onClick={onClose} disabled={busy}>Đóng</button>
-        <button type="submit" className="button primary" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi'}</button></footer>
+        <button type="submit" className="button primary" disabled={busy}>{busy ? 'Đang gửi…' : needsApprover ? 'Gửi phê duyệt' : 'Gửi'}</button></footer>
     </form>
     {picker && <PeoplePicker picker={picker} people={picker.role === 'leader' ? people : people.filter(person => person.id !== leaderId)}
       initial={picker.role === 'leader' ? (leaderId ? [leaderId] : []) : participantIds}

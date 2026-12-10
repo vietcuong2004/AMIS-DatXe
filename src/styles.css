@@ -315,3 +315,14 @@ dialog::backdrop { background: #17132c65; }
 
 .top-tools .dispatch-notification-trigger { width: auto; }
 @media (max-width: 680px) { .top-tools .dispatch-notification-trigger { display: grid; } }
+
+.header-settings { position: relative; }
+.header-settings .settings-trigger { width: 32px; height: 32px; min-height: 32px; border-radius: 8px; }
+.settings-trigger:hover, .settings-trigger[aria-expanded=true] { background: #ffffff26; }
+.settings-trigger:focus-visible { outline-color: #fff; }
+.settings-dropdown { position: absolute; z-index: 1; top: calc(100% + 8px); right: 0; width: 220px; padding: 14px 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: #101828; box-shadow: 0 4px 14px #10182824; }
+.settings-dropdown::before { content: ""; position: absolute; top: -8px; right: 9px; border-inline: 6px solid transparent; border-bottom: 8px solid #fff; }
+.settings-dropdown h2 { padding: 4px 10px 6px; font-size: .75rem; font-weight: 700; text-transform: uppercase; }
+.settings-dropdown button { width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 6px; background: #fff; color: inherit; font-size: .875rem; text-align: left; }
+.settings-dropdown button:hover { background: #e3f3ed; color: #008952; }
+@media (max-width: 680px) { .top-tools > .header-settings { display: block; } }

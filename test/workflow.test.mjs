@@ -38,11 +38,14 @@ test('Luồng MISA-App 4A và 4B qua API', { timeout: 15_000 }, async t => {
 
   const { body: { people } } = await api('state')
   const [approver, driver, coordinator] = people
-  async function book(requestedDispatchMethod = 'company') {
+  async function book(requestedDispatchMethod = 'company', requestedTransportType = 'rental') {
+    const publicTransport = requestedDispatchMethod === 'selfManaged' && requestedTransportType === 'public'
     const result = await api('bookings', 'POST', {
       title: 'Chuyến kiểm thử', origin: 'Văn phòng', destination: 'Chi nhánh',
       start: '2040-01-05T08:00', end: '2040-01-06T17:30', coordinatorId: coordinator.id,
-      leaderId: people[2].id, participantIds: [], requestedDispatchMethod, suggestedApproverId: approver.id,
+      leaderId: people[2].id, participantIds: [], requestedDispatchMethod,
+      requestedTransportType: requestedDispatchMethod === 'selfManaged' ? requestedTransportType : undefined,
+      requestedRentalReason: 'Đoàn đi nhiều ngày', suggestedApproverId: publicTransport ? undefined : approver.id,
       notes: 'Đón khách ở sảnh',
       // Dữ liệu ảnh dùng riêng cho kiểm thử.
       attachments: [{ name: 'test.png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN9sAAAAASUVORK5CYII=' }],
@@ -52,8 +55,10 @@ test('Luồng MISA-App 4A và 4B qua API', { timeout: 15_000 }, async t => {
     assert.equal(result.body.coordinatorId, coordinator.id)
     assert.equal(result.body.coordinator, coordinator.name)
     assert.equal(result.body.requestedDispatchMethod, requestedDispatchMethod)
-    assert.equal(result.body.suggestedApproverId, approver.id)
-    assert.equal(result.body.suggestedApprover, approver.name)
+    assert.equal(result.body.suggestedApproverId, publicTransport ? undefined : approver.id)
+    assert.equal(result.body.suggestedApprover, publicTransport ? undefined : approver.name)
+    assert.equal(result.body.requestedTransportType, requestedDispatchMethod === 'selfManaged' ? requestedTransportType : undefined)
+    assert.equal(result.body.requestedRentalReason, requestedDispatchMethod === 'selfManaged' && !publicTransport ? 'Đoàn đi nhiều ngày' : undefined)
     assert.equal(result.body.notes, 'Đón khách ở sảnh')
     assert.equal(result.body.dispatchMethod, undefined)
     assert.equal(result.body.approver, undefined)
@@ -119,7 +124,7 @@ test('Luồng MISA-App 4A và 4B qua API', { timeout: 15_000 }, async t => {
   })
 
   await t.test('4B xe công cộng và thuê xe dịch vụ', async () => {
-    let trip = await move(await book('selfManaged'), 'selfManaged', 'coordinator')
+    let trip = await move(await book('selfManaged', 'public'), 'selfManaged', 'coordinator')
     trip = await move(trip, 'publicTransport', 'requester')
     assert.equal(trip.status, 'public')
     trip = await move(await book(), 'selfManaged', 'coordinator')
@@ -143,4 +148,33 @@ test('Luồng MISA-App 4A và 4B qua API', { timeout: 15_000 }, async t => {
     const { body } = await api('state')
     assert.equal(body.bookings.find(item => item.id === trip.id).status, 'rental')
   })
+
+  await t.test('Thu hồi hai chiều giữ nguyên đơn, dữ liệu chung và lịch sử điều phối', async () => {
+    const original = await book('selfManaged', 'rental')
+    let trip = await companyApproval(original)
+    trip = await move(trip, 'approveCompany', 'approver', { actor: approver.name })
+    trip = await move(trip, 'recall', 'coordinator')
+    assert.equal(trip.approver, undefined)
+    assert.equal(trip.vehicleId, '')
+    assert.equal(trip.driver, '')
+    trip = await move(trip, 'selfManaged', 'coordinator')
+    trip = await move(trip, 'requestRental', 'requester', { rentalApproverId: approver.id, rentalReason: 'Lý do khi điều phối' })
+    trip = await move(trip, 'approveRental', 'approver', { actor: approver.name })
+    trip = await move(trip, 'recall', 'coordinator')
+    assert.equal(trip.rentalApprover, undefined)
+    assert.equal(trip.rentalReason, undefined)
+    trip = await companyApproval(trip)
+    for (const key of ['id', 'title', 'origin', 'destination', 'start', 'end', 'requester', 'coordinatorId',
+      'requestedDispatchMethod', 'requestedTransportType', 'requestedRentalReason', 'attachments', 'notes']) {
+      assert.deepEqual(trip[key], original[key])
+    }
+    assert.deepEqual(trip.history.map(event => event.status), [
+      'pending', 'companyReview', 'approvalPending', 'companyApproved', 'pending', 'self',
+      'rentalPending', 'rentalApproved', 'pending', 'companyReview', 'approvalPending',
+    ])
+    assert.equal(trip.revision, original.revision + 10)
+    const { body } = await api('state')
+    assert.deepEqual(body.bookings.filter(item => item.id === original.id), [trip])
+  })
+
 })

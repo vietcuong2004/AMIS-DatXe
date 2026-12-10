@@ -36,6 +36,11 @@ export const dispatchMethods = {
   selfManaged: 'Bộ phận tự túc phương tiện',
 }
 
+export const transportTypes = {
+  rental: 'Thuê xe dịch vụ',
+  public: 'Đi xe công cộng',
+}
+
 export interface Booking {
   id: string
   revision: number
@@ -55,6 +60,8 @@ export interface Booking {
   purpose?: string
   dispatchMethod?: keyof typeof dispatchMethods
   requestedDispatchMethod?: keyof typeof dispatchMethods
+  requestedTransportType?: keyof typeof transportTypes
+  requestedRentalReason?: string
   suggestedApproverId?: string
   suggestedApprover?: string
   leader?: string
