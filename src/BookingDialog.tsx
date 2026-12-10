@@ -2,7 +2,7 @@ import { CarFront, Clock3, MapPin, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { StatusBadge } from './Calendar'
-import { api, dispatchMethods, message, statusLabel, timestamp, transportTypes } from './model'
+import { api, browserDemo, dispatchMethods, message, statusLabel, timestamp, transportTypes } from './model'
 import type { ActionForm, Booking, Person, Role, Vehicle, WorkflowAction } from './model'
 
 export function Dialog({ title, subtitle, children, onClose, className, busy = false, initialFocus }: {
@@ -153,7 +153,11 @@ export function DetailDialog({ item, vehicles, people, role, actor, onClose, onS
         {item.leader && <div><dt>Trưởng đoàn</dt><dd>{item.leader}</dd></div>}
         {!!item.participants?.length && <div><dt>Người tham gia</dt><dd>{item.participants.join(', ')}</dd></div>}
         {!!item.attachments?.length && <div><dt>Ảnh đính kèm</dt><dd className="detail-attachments">{item.attachments.map(image =>
-          <a key={image.id} href={'/api/bookings/' + item.id + '/attachments/' + image.id} target="_blank" rel="noreferrer">{image.name}</a>)}</dd></div>}
+          browserDemo ? <button key={image.id} className="button" type="button" onClick={() => {
+            void import('./demo-bookings').then(({ downloadDemoAttachment }) =>
+              downloadDemoAttachment(item.id, image.id, image.name)).catch(error => setError(message(error)))
+          }}>{image.name}</button> :
+            <a key={image.id} href={'/api/bookings/' + item.id + '/attachments/' + image.id} target="_blank" rel="noreferrer">{image.name}</a>)}</dd></div>}
       </dl>
       {choosingTransport && <form className="assignment" onSubmit={event => {
         event.preventDefault()

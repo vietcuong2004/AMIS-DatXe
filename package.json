@@ -7,7 +7,8 @@
     "dev": "node --watch server/index.mjs --dev",
     "build": "tsc --noEmit && vite build",
     "test": "node --test",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "build:demo": "tsc --noEmit && vite build --mode demo"
   },
   "dependencies": {
     "lucide-react": "0.546.0",

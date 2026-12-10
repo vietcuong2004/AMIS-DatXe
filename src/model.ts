@@ -178,12 +178,27 @@ export function formatDuration(minutes: number) {
     .filter(Boolean).join(' ')
 }
 
+export const browserDemo = import.meta.env.MODE === 'demo'
+
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if (browserDemo) {
+    const { demoRequest } = await import('./demo-bookings')
+    return await demoRequest(path, method, body) as T
+  }
   const response = await fetch('/api/' + path, body === undefined ? { method } : {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.message || 'Không thể tải dữ liệu.')
+  const contentType = response.headers.get('Content-Type') || ''
+  if (!/[/+]json(?:;|$)/i.test(contentType)) {
+    throw new Error('Máy chủ không trả dữ liệu JSON tại /api/' + path + ' (HTTP ' + response.status + ').')
+  }
+  let data
+  try {
+    data = await response.json()
+  } catch {
+    throw new Error('Dữ liệu JSON từ máy chủ không hợp lệ.')
+  }
+  if (!response.ok) throw new Error(data?.message || 'Không thể tải dữ liệu.')
   return data
 }
 
